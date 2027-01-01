@@ -189,8 +189,9 @@ function chunkText(text,maxLen){
  if(rest)parts.push(rest);
  return parts.filter(Boolean);
 }
-function onlineTtsUrl(chunk,lang,idx,total){
- return "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl="+encodeURIComponent(lang)
+function onlineTtsUrl(chunk,lang,idx,total,client){
+ return "https://translate.google.com/translate_tts?ie=UTF-8&client="+encodeURIComponent(client||"tw-ob")
+  +"&tl="+encodeURIComponent(lang)
   +"&total="+total+"&idx="+idx+"&textlen="+chunk.length+"&q="+encodeURIComponent(chunk);
 }
 function speakLocal(text,lang,isExample,seq){
@@ -215,22 +216,42 @@ function speakLocal(text,lang,isExample,seq){
  u.onend=u.onerror=function(){if(seq===playSeq)activeKey=null};
  speechSynthesis.speak(u);
 }
-function playOnlineChunk(chunk,lang,idx,total,seq){
+function playOnlineAttempt(chunk,lang,idx,total,client,timeoutMs){
  return new Promise(function(resolve,reject){
   let audio=new Audio();
   currentAudio=audio;
   let settled=false,timer=null;
   function ok(){if(settled)return;settled=true;clearTimeout(timer);resolve()}
-  function fail(e){if(settled)return;settled=true;clearTimeout(timer);reject(e||new Error("online tts failed"))}
+  function fail(e){if(settled)return;settled=true;clearTimeout(timer);try{audio.pause()}catch(_){}reject(e||new Error("online tts failed"))}
   audio.preload="auto";
+  // GitHub Pages 等外部來源的 Referer 會讓 Google TTS 回 404；
+  // 必須在設定 src 前宣告不送 Referer，線上真口音才播得出來。
+  audio.referrerPolicy="no-referrer";
+  if(audio.setAttribute)audio.setAttribute("referrerpolicy","no-referrer");
   audio.onended=ok;
   audio.onerror=function(){fail(new Error("audio error"))};
   audio.onplaying=function(){clearTimeout(timer)};
-  timer=setTimeout(function(){fail(new Error("online tts timeout"))},8000);
-  audio.src=onlineTtsUrl(chunk,lang,idx,total);
+  timer=setTimeout(function(){fail(new Error("online tts timeout"))},timeoutMs);
+  audio.src=onlineTtsUrl(chunk,lang,idx,total,client);
   let pr=audio.play();
   if(pr&&pr.catch)pr.catch(fail);
  });
+}
+async function playOnlineChunk(chunk,lang,idx,total,seq){
+ // 先用 tw-ob；若被擋/失敗，再試 gtx 參數組合，最後才由呼叫端 fallback 裝置聲音。
+ let attempts=[{client:"tw-ob",timeoutMs:8000},{client:"gtx",timeoutMs:6000}];
+ let lastError=null;
+ for(let attempt of attempts){
+  if(seq!==playSeq)throw new Error("playback superseded");
+  try{
+   await playOnlineAttempt(chunk,lang,idx,total,attempt.client,attempt.timeoutMs);
+   return;
+  }catch(e){
+   lastError=e;
+   if(seq!==playSeq)throw e;
+  }
+ }
+ throw lastError||new Error("online tts failed");
 }
 async function speakText(text,isExample){
  text=(text||"").trim();if(!text)return;
