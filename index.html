@@ -17,7 +17,7 @@ button.ghost{background:#334155}.row{display:flex;gap:10px;justify-content:cente
 .ex{text-align:left}.ex .pair{margin-top:12px}.ex .en{color:#f1f5f9;font-size:16px}.ex .zh{color:#94a3b8;margin-top:2px}
 .ex .notebox{background:#172554;border:1px solid #1d4ed8;border-radius:10px;padding:10px 12px;margin-top:14px;color:#dbeafe;font-size:14px;line-height:1.7}
 .modebar{display:flex;gap:8px;justify-content:center;margin:14px 0 0}.modebar button{background:#334155;padding:9px 18px}.modebar button.on{background:#2563eb}
-.accentbar{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:14px}.accentbar .alabel{color:#94a3b8;font-size:14px}.accentbar button{background:#334155;padding:8px 14px;font-size:14px}.accentbar button.on{background:#2563eb;outline:2px solid #93c5fd;outline-offset:1px}#accentNow{color:#facc15;font-size:14px;text-align:left}button,.day{pointer-events:auto;position:relative;z-index:2}
+.accentbar{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:14px}.accentbar .alabel{color:#94a3b8;font-size:14px}.accentbar button{background:#334155;padding:8px 14px;font-size:14px}.accentbar button.on{background:#2563eb;outline:2px solid #93c5fd;outline-offset:1px}#accentNow{color:#facc15;font-size:14px;text-align:left}.voiceinfo{text-align:center;color:#94a3b8;font-size:12px;margin-top:6px;line-height:1.5}button,.day{pointer-events:auto;position:relative;z-index:2}
 .note{background:#172554;border:1px solid #1d4ed8;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.7;margin-top:16px}
 
 /* two-column layout; DAY menu always visible at every width */
@@ -63,6 +63,7 @@ button.ghost{background:#334155}.row{display:flex;gap:10px;justify-content:cente
  <div class="sub" id="hint">先從例句猜意思，點卡片看中文與用法</div>
 </div>
 <div class="accentbar" aria-label="TOEIC 聽力口音"><span class="alabel">🎧 聽力口音</span><button type="button" id="acc-en-US">美式</button><button type="button" id="acc-en-GB">英式</button><button type="button" id="acc-en-CA">加拿大</button><button type="button" id="acc-en-AU">澳洲</button><button type="button" id="acc-random">隨機口音</button><span id="accentNow"></span></div>
+<div class="voiceinfo" id="voiceInfo"></div>
 <div class="row">
  <button type="button" class="ghost" id="prevBtn">← 上一張</button>
  <button type="button" class="ghost" id="speakBtn">🔊 念單字</button>
@@ -132,22 +133,138 @@ $("back").classList.add("hide");$("hint").style.display="block";
 let n=words.filter(x=>known[curDay+":"+x.w]).length;$("prog").textContent=(curDay==="idioms"?"慣用語 120":"DAY "+String(curDay).padStart(2,"0"))+" 進度：已記住 "+n+" / "+words.length+"（第 "+(i+1)+" 張）";$("bar").style.width=(n/words.length*100)+"%"}
 function flip(){$("back").classList.remove("hide");$("hint").style.display="none"}
 const ACCENTS={"en-US":"美式","en-GB":"英式","en-CA":"加拿大","en-AU":"澳洲"};
+const ACCENT_SIM={"en-US":{pitch:1.0,rate:0.95},"en-GB":{pitch:0.85,rate:0.88},"en-CA":{pitch:1.05,rate:1.0},"en-AU":{pitch:1.15,rate:1.05}};
+const ACCENT_KEYS={"en-US":["united states","american","en-us","english (us","zira","david","samantha"],"en-GB":["united kingdom","british","england","en-gb","english (uk","daniel","serena","kate","arthur","martha"],"en-CA":["canada","canadian","en-ca","english (canada"],"en-AU":["australia","australian","en-au","english (australia","karen","catherine"]};
 let accent=store.get("toeicAccent")||"en-US";if(!ACCENTS[accent]&&accent!=="random")accent="en-US";
-let voices=[];function loadVoices(){try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}}
+let voices=[];
+function normLang(v){return ((v&&v.lang)||"").replace(/_/g,"-").toLowerCase()}
+function isEnglishVoice(v){return normLang(v).indexOf("en")===0||/english/i.test(v.name||"")}
+function loadVoices(){try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}renderAccent();renderVoiceInfo()}
 if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
-function renderAccent(){Object.keys(ACCENTS).concat(["random"]).forEach(a=>{let el=document.getElementById("acc-"+a);if(el)el.classList.toggle("on",accent===a)});
-let now=document.getElementById("accentNow");if(now&&accent!=="random")now.textContent="目前："+ACCENTS[accent]+" "+accent;else if(now&&!now.dataset.used)now.textContent="隨機：播放後顯示口音"}
-function setAccent(a){accent=a;store.set("toeicAccent",a);let now=document.getElementById("accentNow");if(now)delete now.dataset.used;renderAccent()}
-function pickVoice(lang){if(!voices.length)loadVoices();let norm=v=>(v.lang||"").replace(/_/g,"-").toLowerCase();
-return voices.find(v=>norm(v)===lang.toLowerCase())||null}
-function speakText(text,rate){if(!("speechSynthesis" in window))return;
-let lang=accent==="random"?Object.keys(ACCENTS)[Math.floor(Math.random()*4)]:accent;
-let now=document.getElementById("accentNow");if(now){now.dataset.used="1";now.textContent=(accent==="random"?"這次：":"目前：")+ACCENTS[lang]+" "+lang}
-speechSynthesis.cancel();let u=new SpeechSynthesisUtterance(text);u.lang=lang;if(rate)u.rate=rate;
-let v=pickVoice(lang);if(v)u.voice=v;speechSynthesis.speak(u)}
-function speak(){speakText(words[i].w)}
+function pickVoice(lang){
+ if(!voices.length){try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}}
+ let target=lang.toLowerCase();
+ let exact=voices.find(v=>normLang(v)===target);
+ if(exact)return exact;
+ let keys=ACCENT_KEYS[lang]||[];
+ return voices.find(v=>isEnglishVoice(v)&&keys.some(k=>(v.name||"").toLowerCase().indexOf(k)>=0))||null;
+}
+function accentStatus(lang,prefix,source){
+ if(source==="online")return prefix+ACCENTS[lang]+" "+lang+"（線上真口音）";
+ if(source==="stopped")return prefix+ACCENTS[lang]+" "+lang+"（已停止）";
+ let v=pickVoice(lang);
+ return prefix+ACCENTS[lang]+" "+lang+(v?"（裝置聲音："+v.name+"）":"（裝置無此聲音，模擬中）");
+}
+function renderVoiceInfo(){
+ let el=document.getElementById("voiceInfo");if(!el)return;
+ if(!("speechSynthesis" in window)){el.textContent="此裝置/瀏覽器不支援語音合成，口音按鈕無法發聲。";return}
+ let en=voices.filter(isEnglishVoice);
+ let marks=Object.keys(ACCENTS).map(a=>ACCENTS[a]+(pickVoice(a)?"✓":"✗")).join("・");
+ el.textContent="發音優先用線上真口音（需網路，不用裝語音包）；線上失敗會自動改用裝置聲音。裝置英文 voices："+en.length+" 個（"+marks+"），✗ 的口音 fallback 時會用音高/速度模擬。註：Google 線上加拿大聲音目前與美式相同/接近，澳洲與英式為真口音。";
+}
+function renderAccent(){
+ Object.keys(ACCENTS).concat(["random"]).forEach(a=>{let el=document.getElementById("acc-"+a);if(el)el.classList.toggle("on",accent===a)});
+ let now=document.getElementById("accentNow");if(!now)return;
+ if(accent!=="random")now.textContent="目前："+ACCENTS[accent]+" "+accent+"（線上真口音優先）";
+ else if(!now.dataset.used)now.textContent="隨機：播放後顯示口音";
+}
+function setAccent(a){accent=a;store.set("toeicAccent",a);let now=document.getElementById("accentNow");if(now)delete now.dataset.used;renderAccent();renderVoiceInfo()}
+let playSeq=0,currentAudio=null,activeKey=null;
+function stopPlayback(){
+ playSeq++;activeKey=null;
+ if(currentAudio){try{currentAudio.pause();currentAudio.removeAttribute("src");currentAudio.load()}catch(e){}currentAudio=null}
+ try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
+}
+function chunkText(text,maxLen){
+ maxLen=maxLen||180;
+ let parts=[],rest=text.trim();
+ while(rest.length>maxLen){
+  let cut=-1;
+  let windowText=rest.slice(0,maxLen+1);
+  let m=windowText.match(/^[\s\S]*[.!?;:,]\s/);
+  if(m)cut=m[0].length;
+  else{let sp=windowText.lastIndexOf(" ");cut=sp>40?sp+1:maxLen}
+  parts.push(rest.slice(0,cut).trim());rest=rest.slice(cut).trim();
+ }
+ if(rest)parts.push(rest);
+ return parts.filter(Boolean);
+}
+function onlineTtsUrl(chunk,lang,idx,total){
+ return "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl="+encodeURIComponent(lang)
+  +"&total="+total+"&idx="+idx+"&textlen="+chunk.length+"&q="+encodeURIComponent(chunk);
+}
+function speakLocal(text,lang,isExample,seq){
+ let now=document.getElementById("accentNow");
+ if(!("speechSynthesis" in window)){
+  if(now)now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","local")+"（線上與裝置語音都不可用）";
+  if(seq===playSeq)activeKey=null;
+  return;
+ }
+ let v=pickVoice(lang);
+ if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","local")}
+ renderVoiceInfo();
+ try{speechSynthesis.cancel()}catch(e){}
+ let u=new SpeechSynthesisUtterance(text);u.lang=lang;
+ if(v){u.voice=v;u.pitch=1.0;u.rate=isExample?0.92:1.0}
+ else{
+  let fallback=voices.find(isEnglishVoice);
+  if(fallback)u.voice=fallback;
+  let sim=ACCENT_SIM[lang]||{pitch:1,rate:0.95};
+  u.pitch=sim.pitch;u.rate=sim.rate*(isExample?0.97:1.0);
+ }
+ u.onend=u.onerror=function(){if(seq===playSeq)activeKey=null};
+ speechSynthesis.speak(u);
+}
+function playOnlineChunk(chunk,lang,idx,total,seq){
+ return new Promise(function(resolve,reject){
+  let audio=new Audio();
+  currentAudio=audio;
+  let settled=false,timer=null;
+  function ok(){if(settled)return;settled=true;clearTimeout(timer);resolve()}
+  function fail(e){if(settled)return;settled=true;clearTimeout(timer);reject(e||new Error("online tts failed"))}
+  audio.preload="auto";
+  audio.onended=ok;
+  audio.onerror=function(){fail(new Error("audio error"))};
+  audio.onplaying=function(){clearTimeout(timer)};
+  timer=setTimeout(function(){fail(new Error("online tts timeout"))},8000);
+  audio.src=onlineTtsUrl(chunk,lang,idx,total);
+  let pr=audio.play();
+  if(pr&&pr.catch)pr.catch(fail);
+ });
+}
+async function speakText(text,isExample){
+ text=(text||"").trim();if(!text)return;
+ let lang=accent==="random"?Object.keys(ACCENTS)[Math.floor(Math.random()*4)]:accent;
+ let key=lang+"|"+(isExample?"ex":"word")+"|"+text;
+ let now=document.getElementById("accentNow");
+ // 播放中再按同一顆：停止；按不同內容/口音：切換（先停舊的）
+ if(activeKey===key){
+  stopPlayback();
+  if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","stopped")}
+  return;
+ }
+ stopPlayback();
+ let seq=playSeq;activeKey=key;
+ if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","online")}
+ renderVoiceInfo();
+ let chunks=chunkText(text,180);
+ for(let idx=0;idx<chunks.length;idx++){
+  if(seq!==playSeq)return; // 已被停止/切換
+  try{
+   await playOnlineChunk(chunks[idx],lang,idx,chunks.length,seq);
+  }catch(e){
+   if(seq!==playSeq)return;
+   // 線上失敗：fallback 本機，只念還沒念完的部分
+   currentAudio=null;
+   speakLocal(chunks.slice(idx).join(" "),lang,isExample,seq);
+   return;
+  }
+ }
+ if(seq===playSeq){activeKey=null;currentAudio=null}
+}
+function speak(){speakText(words[i].w,false)}
 function speakExample(){let parsed=parseExample(words[i].e);if(!parsed||!parsed.pairs.length)return;
-speakText(parsed.pairs.map(pr=>pr.en).join(" "),.92)}
+speakText(parsed.pairs.map(pr=>pr.en).join(" "),true)}
 function mark(ok){known[curDay+":"+words[i].w]=ok;store.set("toeicKnown",JSON.stringify(known));i=(i+1)%words.length;show()}
 function move(d){i=(i+d+words.length)%words.length;show()}
 function quiz(){let q=document.getElementById("quiz");q.innerHTML="<h3>小測驗</h3>";let score=0,done=0;
