@@ -1,5 +1,6 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hackers TOEIC 背單字原型</title>
+<meta name="referrer" content="no-referrer">
 <style>
 body{font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
 .wrap{max-width:640px;margin:auto;padding:20px}h1{font-size:22px;margin:4px 0}.sub{color:#94a3b8;font-size:14px;line-height:1.6}
@@ -48,6 +49,11 @@ button.ghost{background:#334155}.row{display:flex;gap:10px;justify-content:cente
  .day{font-size:12px;padding:8px 2px}
 }
 @media(max-width:420px){.grid{grid-template-columns:repeat(4,1fr)}}
+#accentNow{flex-basis:100%;text-align:center;overflow-wrap:anywhere}
+.voicehelp{margin:6px auto 0;max-width:560px;color:#cbd5e1;font-size:14px;line-height:1.7}
+.voicehelp summary{text-align:center;cursor:pointer}
+.voicehelp a,.voicehelp summary{color:#93c5fd}
+.voicehelp ol{margin:8px 0;padding-left:24px}
 </style></head><body><div class="wrap layout"><aside class="left">
 <h1>Hackers TOEIC 背單字</h1>
 <div class="sub">全書完成：DAY 01–30 共 1,225 字＋慣用語 120。點下方 DAY 切換。</div>
@@ -66,7 +72,18 @@ button.ghost{background:#334155}.row{display:flex;gap:10px;justify-content:cente
  <div class="sub" id="hint">先從例句猜意思，點卡片看中文與用法</div>
 </div>
 <div class="accentbar" aria-label="TOEIC 聽力口音"><span class="alabel">🎧 聽力口音</span><button type="button" id="acc-en-US">美式</button><button type="button" id="acc-en-GB">英式</button><button type="button" id="acc-en-CA">加拿大</button><button type="button" id="acc-en-AU">澳洲</button><button type="button" id="acc-random">隨機口音</button><span id="accentNow"></span></div>
-<div class="voiceinfo" id="voiceInfo"></div>
+<div class="voiceinfo" id="voiceInfo" role="status"></div>
+<details class="voicehelp">
+ <summary>加拿大、澳洲語音來源與備用設定</summary>
+ <p>本站使用 <a href="https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/vctk/medium" target="_blank" rel="noopener">Piper 語音模型</a>，依據 VCTK 語料庫的多倫多與雪梨說話者合成發音。首次播放會下載該口音的本章音檔，無須安裝語音包。</p>
+ <p>若本站音檔無法播放，會嘗試瀏覽器語音，再改用 Google。需要 Windows 備用語音時，可依下列步驟安裝。</p>
+ <ol>
+  <li><a href="ms-settings:speech">開啟 Windows 語音設定</a>，在「管理語音」選「新增語音」。也可以從「設定 → 時間與語言 → 語音」進入。</li>
+  <li>勾選 English (Canada) 和 English (Australia)，按「新增」。加拿大語音有 Richard、Linda，澳洲語音有 James、Catherine。</li>
+  <li>下載後回到本頁，點選口音確認語音名稱。若仍未偵測到，請重新啟動瀏覽器再試。</li>
+ </ol>
+ <a href="https://support.microsoft.com/zh-tw/accessibility/windows/narrator/appendix-a-supported-languages-and-voices" target="_blank" rel="noopener noreferrer">Microsoft 語音清單與安裝說明 ↗</a>
+</details>
 <div class="row">
  <button type="button" class="ghost" id="prevBtn">← 上一張</button>
  <button type="button" class="ghost" id="speakBtn">🔊 念單字</button>
@@ -120,7 +137,9 @@ if(best)return safe.replace(new RegExp("(?<![A-Za-zÀ-ÿ])("+best.replace(/[.*+?
 return safe}
 function setMode(md){mode=md;store.set("toeicMode",md);show()}
 const $=id=>document.getElementById(id);
-function show(){let x=words[i];$("w").textContent=x.w;$("p").textContent=x.p;$("m").textContent=x.m;
+function show(){
+ if(activeKey){stopPlayback();renderAccent()}
+ let x=words[i];$("w").textContent=x.w;$("p").textContent=x.p;$("m").textContent=x.m;
 let parsed=parseExample(x.e);
 $("modeEx").classList.toggle("on",mode==="example");$("modeWord").classList.toggle("on",mode==="word");
 if(mode==="example"&&parsed&&parsed.pairs.length){$("frontEx").style.display="block";
@@ -136,45 +155,113 @@ $("back").classList.add("hide");$("hint").style.display="block";
 let n=words.filter(x=>known[curDay+":"+x.w]).length;$("prog").textContent=(curDay==="idioms"?"慣用語 120":"DAY "+String(curDay).padStart(2,"0"))+" 進度：已記住 "+n+" / "+words.length+"（第 "+(i+1)+" 張）";$("bar").style.width=(n/words.length*100)+"%";renderStudy()}
 function flip(){$("back").classList.remove("hide");$("hint").style.display="none"}
 const ACCENTS={"en-US":"美式","en-GB":"英式","en-CA":"加拿大","en-AU":"澳洲"};
-const ACCENT_SIM={"en-US":{pitch:1.0,rate:0.95},"en-GB":{pitch:0.85,rate:0.88},"en-CA":{pitch:1.05,rate:1.0},"en-AU":{pitch:1.15,rate:1.05}};
-const ACCENT_KEYS={"en-US":["united states","american","en-us","english (us","zira","david","samantha"],"en-GB":["united kingdom","british","england","en-gb","english (uk","daniel","serena","kate","arthur","martha"],"en-CA":["canada","canadian","en-ca","english (canada"],"en-AU":["australia","australian","en-au","english (australia","karen","catherine"]};
+const RECORDINGS={"en-CA":"多倫多","en-AU":"雪梨"};
+const useRecordings=/^https?:$/.test(location.protocol);
+let clipIndex=null,audioContext=null,playingClip=null;
+const chapterCache=new Map();
+
+// 使用相對網址，讓 GitHub Pages 的 /專案名稱/ 子目錄也能找到音檔。
+async function fetchAudioFile(path,format){
+ let controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  let response=await fetch("./audio/"+path,{signal:controller.signal});
+  if(!response.ok)throw new Error("Missing audio file: "+path);
+  return await response[format]();
+ }finally{clearTimeout(timer)}
+}
+async function playRecording(text,lang,seq){
+ $("voiceInfo").textContent="正在載入"+ACCENTS[lang]+"音檔…";
+ // 點擊當下先啟用音訊，確保行動瀏覽器允許下載完成後播放。
+ audioContext??=new (window.AudioContext||window.webkitAudioContext)();
+ await audioContext.resume();
+ if(seq!==playSeq)return;
+ if(!clipIndex){
+  clipIndex=fetchAudioFile("index.json","json").catch(error=>{clipIndex=null;throw error});
+ }
+ let entry=(await clipIndex)[text];
+ if(!entry?.[lang]||seq!==playSeq)throw new Error("Clip unavailable");
+ let [start,end]=entry[lang];
+ let path=lang+"/"+entry.day+".mp3";
+ // 每種口音只保留最近一章。索引記錄各段 MP3 的位元組範圍。
+ let cached=chapterCache.get(lang);
+ if(cached?.path!==path){
+  cached={path,bytes:fetchAudioFile(path,"arrayBuffer")};
+  chapterCache.set(lang,cached);
+ }
+ try{
+  let pack=await cached.bytes;
+  if(seq!==playSeq)return;
+  if(end>pack.byteLength)throw new Error("Incomplete audio file");
+  let buffer=await audioContext.decodeAudioData(pack.slice(start,end));
+  if(seq!==playSeq)return;
+  let clip=audioContext.createBufferSource();
+  clip.buffer=buffer;clip.connect(audioContext.destination);
+  $("voiceInfo").textContent="已載入本章"+ACCENTS[lang]+"音檔，可直接重播。";
+  playingClip=clip;
+  await new Promise(resolve=>{
+   clip.onended=()=>{clip.disconnect();if(playingClip===clip)playingClip=null;resolve()};
+   clip.start();
+  });
+ }catch(error){
+  if(chapterCache.get(lang)===cached)chapterCache.delete(lang);
+  throw error;
+ }
+}
 let accent=store.get("toeicAccent")||"en-US";if(!ACCENTS[accent]&&accent!=="random")accent="en-US";
-let voices=[];
-function normLang(v){return ((v&&v.lang)||"").replace(/_/g,"-").toLowerCase()}
-function isEnglishVoice(v){return normLang(v).indexOf("en")===0||/english/i.test(v.name||"")}
-function loadVoices(){try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}renderAccent();renderVoiceInfo()}
-if("speechSynthesis" in window){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}
+let voices=[],playSeq=0,currentAudio=null,activeKey=null;
+function loadVoices(){
+ try{voices=window.speechSynthesis?.getVoices()||[]}catch(e){voices=[]}
+ renderAccent();
+}
 function pickVoice(lang){
- if(!voices.length){try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}}
- let target=lang.toLowerCase();
- let exact=voices.find(v=>normLang(v)===target);
- if(exact)return exact;
- let keys=ACCENT_KEYS[lang]||[];
- return voices.find(v=>isEnglishVoice(v)&&keys.some(k=>(v.name||"").toLowerCase().indexOf(k)>=0))||null;
+ // 依語音的英文地區碼配對，避免把法語加拿大或其他地區的同名語音當成英文口音。
+ let matches=voices.filter(v=>{
+  let tag=(v.lang||"").replace(/_/g,"-").toLowerCase().replace(/^en-latn-/,"en-");
+  return tag===lang.toLowerCase()||tag.startsWith(lang.toLowerCase()+"-");
+ });
+ return matches.find(v=>v.localService)||matches[0];
 }
-function accentStatus(lang,prefix,source){
- if(source==="online")return prefix+ACCENTS[lang]+" "+lang+"（線上真口音）";
- if(source==="stopped")return prefix+ACCENTS[lang]+" "+lang+"（已停止）";
- let v=pickVoice(lang);
- return prefix+ACCENTS[lang]+" "+lang+(v?"（裝置聲音："+v.name+"）":"（裝置無此聲音，模擬中）");
+function randomAccents(){
+ return Object.keys(ACCENTS).filter(lang=>lang!=="en-CA"||useRecordings||pickVoice(lang));
 }
-function renderVoiceInfo(){
- let el=document.getElementById("voiceInfo");if(!el)return;
- if(!("speechSynthesis" in window)){el.textContent="此裝置/瀏覽器不支援語音合成，口音按鈕無法發聲。";return}
- let en=voices.filter(isEnglishVoice);
- let marks=Object.keys(ACCENTS).map(a=>ACCENTS[a]+(pickVoice(a)?"✓":"✗")).join("・");
- el.textContent="發音優先用線上真口音（需網路，不用裝語音包）；線上失敗會自動改用裝置聲音。裝置英文 voices："+en.length+" 個（"+marks+"），✗ 的口音 fallback 時會用音高/速度模擬。註：Google 線上加拿大聲音目前與美式相同/接近，澳洲與英式為真口音。";
+function sourcesFor(lang){
+ let voice=pickVoice(lang);
+ let browser=voice?[{lang,voice}]:[];
+ let recordings=useRecordings&&RECORDINGS[lang]?[{lang,recording:true}]:[];
+ // Google 的 en-CA 可能和 en-US 回傳同一段錄音，明確標示美式備援。
+ if(lang==="en-CA")return [...recordings,...browser,...sourcesFor("en-US")];
+ if(lang==="en-AU")return [...recordings,...browser,{lang}];
+ return [{lang},...browser];
+}
+function showSource(lang,source){
+ let label=source.voice?source.voice.name:"Google "+ACCENTS[source.lang];
+ if(source.recording)label=RECORDINGS[lang]+"・本站合成語音";
+ if(source.voice&&source.lang!==lang)label=ACCENTS[source.lang]+" "+label;
+ let prefix=accent==="random"?"這次：":"";
+ let detail=source.lang===lang?label:"語音不可用，暫用 "+label;
+ $("accentNow").textContent=prefix+ACCENTS[lang]+" "+lang+"（"+detail+"）";
 }
 function renderAccent(){
- Object.keys(ACCENTS).concat(["random"]).forEach(a=>{let el=document.getElementById("acc-"+a);if(el)el.classList.toggle("on",accent===a)});
- let now=document.getElementById("accentNow");if(!now)return;
- if(accent!=="random")now.textContent="目前："+ACCENTS[accent]+" "+accent+"（線上真口音優先）";
- else if(!now.dataset.used)now.textContent="隨機：播放後顯示口音";
+ Object.keys(ACCENTS).concat("random").forEach(a=>{
+  let button=$("acc-"+a);
+  button.classList.toggle("on",accent===a);
+  button.setAttribute("aria-pressed",String(accent===a));
+ });
+ if(activeKey)return;
+ $("voiceInfo").textContent=useRecordings?"加拿大、澳洲可直接播放，首次使用會載入本章音檔。":"直接開啟本機檔案時使用備用語音。請透過 GitHub Pages 或本機網頁伺服器使用本站音檔。";
+ if(accent==="random")$("accentNow").textContent="隨機範圍："+randomAccents().map(a=>ACCENTS[a]).join("、");
+ else showSource(accent,sourcesFor(accent)[0]);
 }
-function setAccent(a){accent=a;store.set("toeicAccent",a);let now=document.getElementById("accentNow");if(now)delete now.dataset.used;renderAccent();renderVoiceInfo()}
-let playSeq=0,currentAudio=null,activeKey=null;
+function setAccent(a){
+ if(accent!==a)stopPlayback();
+ accent=a;store.set("toeicAccent",a);loadVoices();
+}
+window.speechSynthesis?.addEventListener?.("voiceschanged",loadVoices);
+window.addEventListener("focus",loadVoices);
+loadVoices();
 function stopPlayback(){
  playSeq++;activeKey=null;
+ if(playingClip){playingClip.stop();playingClip=null}
  if(currentAudio){try{currentAudio.pause();currentAudio.removeAttribute("src");currentAudio.load()}catch(e){}currentAudio=null}
  try{if("speechSynthesis" in window)speechSynthesis.cancel()}catch(e){}
 }
@@ -197,27 +284,20 @@ function onlineTtsUrl(chunk,lang,idx,total,client){
   +"&tl="+encodeURIComponent(lang)
   +"&total="+total+"&idx="+idx+"&textlen="+chunk.length+"&q="+encodeURIComponent(chunk);
 }
-function speakLocal(text,lang,isExample,seq){
- let now=document.getElementById("accentNow");
- if(!("speechSynthesis" in window)){
-  if(now)now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","local")+"（線上與裝置語音都不可用）";
-  if(seq===playSeq)activeKey=null;
-  return;
- }
- let v=pickVoice(lang);
- if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","local")}
- renderVoiceInfo();
- try{speechSynthesis.cancel()}catch(e){}
- let u=new SpeechSynthesisUtterance(text);u.lang=lang;
- if(v){u.voice=v;u.pitch=1.0;u.rate=isExample?0.92:1.0}
- else{
-  let fallback=voices.find(isEnglishVoice);
-  if(fallback)u.voice=fallback;
-  let sim=ACCENT_SIM[lang]||{pitch:1,rate:0.95};
-  u.pitch=sim.pitch;u.rate=sim.rate*(isExample?0.97:1.0);
- }
- u.onend=u.onerror=function(){if(seq===playSeq)activeKey=null};
- speechSynthesis.speak(u);
+function speakVoice(text,voice,isExample,seq){
+ return new Promise((resolve,reject)=>{
+  let u=new SpeechSynthesisUtterance(text);
+  u.lang=voice.lang.replace(/_/g,"-");u.voice=voice;u.rate=isExample?0.92:1;
+  // 部分線上語音會出現在清單裡，卻一直無法開始播放。
+  let timer=setTimeout(()=>{
+   if(seq===playSeq)speechSynthesis.cancel();
+   reject(new Error("voice timeout"));
+  },8000);
+  u.onstart=()=>clearTimeout(timer);
+  u.onend=()=>{clearTimeout(timer);resolve()};
+  u.onerror=e=>{clearTimeout(timer);reject(e)};
+  try{speechSynthesis.speak(u)}catch(e){clearTimeout(timer);reject(e)}
+ });
 }
 function playOnlineAttempt(chunk,lang,idx,total,client,timeoutMs){
  return new Promise(function(resolve,reject){
@@ -227,10 +307,6 @@ function playOnlineAttempt(chunk,lang,idx,total,client,timeoutMs){
   function ok(){if(settled)return;settled=true;clearTimeout(timer);resolve()}
   function fail(e){if(settled)return;settled=true;clearTimeout(timer);try{audio.pause()}catch(_){}reject(e||new Error("online tts failed"))}
   audio.preload="auto";
-  // GitHub Pages 等外部來源的 Referer 會讓 Google TTS 回 404；
-  // 必須在設定 src 前宣告不送 Referer，線上真口音才播得出來。
-  audio.referrerPolicy="no-referrer";
-  if(audio.setAttribute)audio.setAttribute("referrerpolicy","no-referrer");
   audio.onended=ok;
   audio.onerror=function(){fail(new Error("audio error"))};
   audio.onplaying=function(){clearTimeout(timer)};
@@ -241,7 +317,7 @@ function playOnlineAttempt(chunk,lang,idx,total,client,timeoutMs){
  });
 }
 async function playOnlineChunk(chunk,lang,idx,total,seq){
- // 先用 tw-ob；若被擋/失敗，再試 gtx 參數組合，最後才由呼叫端 fallback 裝置聲音。
+ // 兩種 Google 請求都失敗時，交由呼叫端選擇下一個語音來源。
  let attempts=[{client:"tw-ob",timeoutMs:8000},{client:"gtx",timeoutMs:6000}];
  let lastError=null;
  for(let attempt of attempts){
@@ -258,33 +334,43 @@ async function playOnlineChunk(chunk,lang,idx,total,seq){
 }
 async function speakText(text,isExample){
  text=(text||"").trim();if(!text)return;
- let lang=accent==="random"?Object.keys(ACCENTS)[Math.floor(Math.random()*4)]:accent;
- let key=lang+"|"+(isExample?"ex":"word")+"|"+text;
- let now=document.getElementById("accentNow");
- // 播放中再按同一顆：停止；按不同內容/口音：切換（先停舊的）
+ let key=accent+"|"+(isExample?"ex":"word")+"|"+text;
  if(activeKey===key){
   stopPlayback();
-  if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","stopped")}
+  renderAccent();
+  $("accentNow").textContent="已停止";
   return;
  }
  stopPlayback();
+ loadVoices();
+ let options=randomAccents();
+ let lang=accent==="random"?options[Math.floor(Math.random()*options.length)]:accent;
  let seq=playSeq;activeKey=key;
- if(now){now.dataset.used="1";now.textContent=accentStatus(lang,accent==="random"?"這次：":"目前：","online")}
- renderVoiceInfo();
- let chunks=chunkText(text,180);
- for(let idx=0;idx<chunks.length;idx++){
-  if(seq!==playSeq)return; // 已被停止/切換
+ let chunks=chunkText(text,180),idx=0;
+ for(let source of sourcesFor(lang)){
+  if(seq!==playSeq)return;
+  showSource(lang,source);
   try{
-   await playOnlineChunk(chunks[idx],lang,idx,chunks.length,seq);
+   if(source.recording){
+    await playRecording(text,lang,seq);
+   }else if(source.voice){
+    await speakVoice(chunks.slice(idx).join(" "),source.voice,isExample,seq);
+   }else{
+    for(;idx<chunks.length;idx++){
+     if(seq!==playSeq)return;
+     await playOnlineChunk(chunks[idx],source.lang,idx,chunks.length,seq);
+    }
+   }
+   if(seq===playSeq){activeKey=null;currentAudio=null}
+   return;
   }catch(e){
    if(seq!==playSeq)return;
-   // 線上失敗：fallback 本機，只念還沒念完的部分
+   if(source.recording)$("voiceInfo").textContent="本站音檔無法播放，正在嘗試備用語音。請確認網路連線與 audio 資料夾。";
    currentAudio=null;
-   speakLocal(chunks.slice(idx).join(" "),lang,isExample,seq);
-   return;
   }
  }
- if(seq===playSeq){activeKey=null;currentAudio=null}
+ activeKey=null;
+ $("accentNow").textContent=ACCENTS[lang]+"播放失敗，請檢查網路或安裝語音包。";
 }
 function speak(){speakText(words[i].w,false)}
 function speakExample(){let parsed=parseExample(words[i].e);if(!parsed||!parsed.pairs.length)return;
@@ -431,5 +517,5 @@ $("finishChapterBtn").addEventListener("click",finishChapter);
 $("reviewDoneBtn").addEventListener("click",reviewDone);
 $("resetStudyBtn").addEventListener("click",resetStudy);
 window.mixedQuiz=mixedQuiz;
-renderAccent();show();
+show();
 </script></body></html>
